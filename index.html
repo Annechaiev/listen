@@ -44,17 +44,19 @@ for (const [name, data] of Object.entries(SOUND)) $(name).src = URL.createObject
 const players = [...document.querySelectorAll('audio')];
 players.forEach(p => p.addEventListener('play', () => players.forEach(q => q !== p && q.pause())));
 const picked = k => document.querySelector(`input[name=${k}]:checked`)?.value;
-const KEY = 'blind-4', BOX = 'https://ntfy.sh/listen-4670dd0e034225003f9f3788', fields = TESTS.map(([k]) => k + '-note');
+const KEY = 'blind-4', BOX = 'https://webhook.site/440f0291-8741-49ff-b65a-4bc51db0f845', fields = TESTS.map(([k]) => k + '-note');
 let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
 const id = saved.id || Math.random().toString(36).slice(2, 10);
 const missing = () => TESTS.filter(([k]) => !picked(k)).map(([, t]) => t.toLowerCase());
-let turn = 0;
+let turn = 0, last = '';
 const draw = () => { try { localStorage.setItem(KEY, JSON.stringify({id, f: fields.map(i => $(i).value), v: TESTS.map(([k]) => picked(k))})); } catch {} };
 const send = async () => {
   const mine = ++turn, data = {id, ...Object.fromEntries(TESTS.map(([k]) => [k, {v: picked(k) || '', c: $(k + '-note').value.trim().slice(0, 600)}]))};
   $('answer').value = ['Сліпий тест 4', ...TESTS.flatMap(([k, t]) => [`${t}: ${data[k].v || 'не обрано'}`, ...(data[k].c ? ['Коментар: ' + data[k].c] : [])])].join('\n');
-  let ok = false;
-  for (let n = 0; n < 3 && !ok; n++) { try { ok = (await fetch(BOX, {method: 'POST', body: JSON.stringify(data), keepalive: true})).ok; } catch {} if (!ok) await new Promise(r => setTimeout(r, 1200)); }
+  const body = JSON.stringify(data);
+  let ok = body === last;
+  for (let n = 0; n < 3 && !ok; n++) { try { ok = (await fetch(BOX, {method: 'POST', body, keepalive: true})).ok; } catch {} if (!ok) await new Promise(r => setTimeout(r, 1200)); }
+  if (ok) last = body;
   if (mine !== turn) return;
   $('spare').hidden = ok;
   $('state').textContent = !ok ? 'Не вдалося надіслати.' : missing().length ? 'Збережено. Залишилось обрати: ' + missing().join(' і ') + '.' : 'Дякуємо! Відповідь надіслано.';
