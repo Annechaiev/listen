@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uk"><head><meta charset="utf-8">
 <title>Яка озвучка краща</title>
-<meta name="claude:search" content="Сторінка для сліпого порівняння озвучки: чотири записи, жіночий і чоловічий голос, по два варіанти. Слухач обирає кращий варіант, пише, що заважало, і копіює готову відповідь. Blind listening test, A/B audio comparison.">
+<meta name="claude:search" content="Сторінка для сліпого порівняння озвучки: чотири записи, жіночий і чоловічий голос, по два варіанти. Слухач обирає кращий варіант і пише, що заважало. Blind listening test, A/B audio comparison.">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -28,10 +28,9 @@ button{font:inherit;font-weight:600;width:100%;min-height:54px;margin-top:12px;b
 <p>Усього це близько дев'яти хвилин.</p>
 <div id="tests"></div>
 <section><h2>Ваша відповідь</h2>
-<label class="q" for="name" style="margin-top:0">Ваше ім'я</label><input type="text" id="name" autocomplete="off">
-<label class="q" for="answer">Готовий текст</label><textarea id="answer" readonly></textarea>
-<button id="copy" type="button">Скопіювати відповідь</button><div id="state" role="status"></div>
-<p>Надішліть цей текст тому, хто дав вам посилання.</p></section>
+<p>Ваш вибір і коментарі надсилаються нам. Імені ми не питаємо.</p>
+<button id="send" type="button">Надіслати відповідь</button><div id="state" role="status"></div>
+<div id="spare" hidden><label class="q" for="answer">Скопіюйте цей текст і надішліть тому, хто дав вам посилання</label><textarea id="answer" readonly></textarea></div></section>
 </main>
 <script>
 {
@@ -45,19 +44,26 @@ for (const [name, data] of Object.entries(SOUND)) $(name).src = URL.createObject
 const players = [...document.querySelectorAll('audio')];
 players.forEach(p => p.addEventListener('play', () => players.forEach(q => q !== p && q.pause())));
 const picked = k => document.querySelector(`input[name=${k}]:checked`)?.value;
-const KEY = 'blind-4', fields = ['name', ...TESTS.map(([k]) => k + '-note')];
-const draw = () => {
-  $('answer').value = ['Сліпий тест 4', "Ім'я: " + ($('name').value.trim() || '—'), ...TESTS.flatMap(([k, t]) => [`${t}: ${picked(k) || 'ще не обрано'}`, ...($(k + '-note').value.trim() ? ['Коментар: ' + $(k + '-note').value.trim()] : [])])].join('\n');
-  try { localStorage.setItem(KEY, JSON.stringify({f: fields.map(i => $(i).value), v: TESTS.map(([k]) => picked(k))})); } catch {}
+const KEY = 'blind-4', BOX = 'https://ntfy.sh/listen-4670dd0e034225003f9f3788', fields = TESTS.map(([k]) => k + '-note');
+let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+const id = saved.id || Math.random().toString(36).slice(2, 10);
+const missing = () => TESTS.filter(([k]) => !picked(k)).map(([, t]) => t.toLowerCase());
+let turn = 0;
+const draw = () => { try { localStorage.setItem(KEY, JSON.stringify({id, f: fields.map(i => $(i).value), v: TESTS.map(([k]) => picked(k))})); } catch {} };
+const send = async () => {
+  const mine = ++turn, data = {id, ...Object.fromEntries(TESTS.map(([k]) => [k, {v: picked(k) || '', c: $(k + '-note').value.trim().slice(0, 600)}]))};
+  $('answer').value = ['Сліпий тест 4', ...TESTS.flatMap(([k, t]) => [`${t}: ${data[k].v || 'не обрано'}`, ...(data[k].c ? ['Коментар: ' + data[k].c] : [])])].join('\n');
+  let ok = false;
+  for (let n = 0; n < 3 && !ok; n++) { try { ok = (await fetch(BOX, {method: 'POST', body: JSON.stringify(data), keepalive: true})).ok; } catch {} if (!ok) await new Promise(r => setTimeout(r, 1200)); }
+  if (mine !== turn) return;
+  $('spare').hidden = ok;
+  $('state').textContent = !ok ? 'Не вдалося надіслати.' : missing().length ? 'Збережено. Залишилось обрати: ' + missing().join(' і ') + '.' : 'Дякуємо! Відповідь надіслано.';
 };
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { fields.forEach((i, n) => $(i).value = s.f[n] || ''); TESTS.forEach(([k], n) => { const r = document.querySelector(`input[name=${k}][value="${s.v[n]}"]`); if (r) r.checked = true; }); } } catch {}
-document.addEventListener('input', e => { if (e.target.id !== 'answer') { $('state').textContent = ''; draw(); } });
-$('copy').addEventListener('click', async () => {
-  const missing = TESTS.filter(([k]) => !picked(k)).map(([, t]) => t.toLowerCase());
-  if (missing.length) { $('state').textContent = 'Спершу оберіть варіант: ' + missing.join(' і ') + '.'; return; }
-  try { await navigator.clipboard.writeText($('answer').value); $('state').textContent = 'Скопійовано. Вставте текст у повідомлення.'; }
-  catch { $('answer').focus(); $('answer').select(); $('state').textContent = document.execCommand('copy') ? 'Скопійовано. Вставте текст у повідомлення.' : 'Текст виділено: скопіюйте його вручну.'; }
-});
+fields.forEach((i, n) => $(i).value = saved.f?.[n] || '');
+TESTS.forEach(([k], n) => { const r = saved.v?.[n] && document.querySelector(`input[name=${k}][value="${saved.v[n]}"]`); if (r) r.checked = true; });
+document.addEventListener('input', draw);
+document.addEventListener('change', e => { if (e.target.id !== 'answer') send(); });
+$('send').addEventListener('click', () => { if (missing().length) $('state').textContent = 'Спершу оберіть варіант: ' + missing().join(' і ') + '.'; else { $('state').textContent = 'Надсилаємо…'; send(); } });
 draw();
 }
 </script></body></html>
