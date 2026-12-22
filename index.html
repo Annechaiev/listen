@@ -51,7 +51,7 @@ const missing = () => TESTS.filter(([k]) => !picked(k)).map(([, t]) => t.toLower
 let turn = 0, last = '';
 const draw = () => { try { localStorage.setItem(KEY, JSON.stringify({id, f: fields.map(i => $(i).value), v: TESTS.map(([k]) => picked(k))})); } catch {} };
 const send = async () => {
-  const mine = ++turn, data = {id, ...Object.fromEntries(TESTS.map(([k]) => [k, {v: picked(k) || '', c: $(k + '-note').value.trim().slice(0, 600)}]))};
+  const mine = ++turn, data = {id, ...Object.fromEntries(TESTS.map(([k]) => [k, {v: picked(k) || '', c: $(k + '-note').value.trim().slice(0, 5000)}]))};
   $('answer').value = ['Сліпий тест 4', ...TESTS.flatMap(([k, t]) => [`${t}: ${data[k].v || 'не обрано'}`, ...(data[k].c ? ['Коментар: ' + data[k].c] : [])])].join('\n');
   const body = JSON.stringify(data);
   let ok = body === last;
